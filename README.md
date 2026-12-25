@@ -288,6 +288,45 @@ uv build
 uvx twine check dist/*
 ```
 
+## 一键脚本
+
+仓库提供两个 PowerShell 脚本，分别用于 GitHub 同步和发布前验证。
+
+### 同步 GitHub
+
+脚本会先运行测试、Ruff 和 mypy，然后提交当前改动、拉取远端并安全推送。脚本
+不会使用强制推送；如果本地和远端历史已经分叉，会停止并提示手动处理。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-github.ps1 -Message "docs: update README"
+```
+
+只查看是否会提交和同步：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-github.ps1 -DryRun
+```
+
+### 验证和发布 Python 包
+
+发布脚本默认是安全模式，只执行测试、构建、Twine 校验、wheel 干净安装测试和
+`uv publish --dry-run`，不会真正上传：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\publish-package.ps1
+```
+
+脚本默认目标为 TestPyPI。只有显式传入 `-Publish` 才会执行真实上传，并且还需要
+通过环境变量提供对应仓库的 API Token：
+
+```powershell
+$env:UV_PUBLISH_TOKEN = "<testpypi-token>"
+powershell -ExecutionPolicy Bypass -File .\scripts\publish-package.ps1 -Target testpypi -Publish
+```
+
+正式发布到 PyPI 时使用 `-Target pypi`。正式上传前应先在 TestPyPI 验证安装，
+并确认 `pyproject.toml` 版本、Git 提交和发布标签完全一致。
+
 ## 发布
 
 项目使用 GitHub Actions 执行测试、类型检查、构建和发布。PyPI 配置 Trusted
