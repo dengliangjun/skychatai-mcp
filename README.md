@@ -295,7 +295,8 @@ uvx twine check dist/*
 ### 同步 GitHub
 
 脚本会先运行测试、Ruff 和 mypy，然后提交当前改动、拉取远端并安全推送。脚本
-不会使用强制推送；如果本地和远端历史已经分叉，会停止并提示手动处理。
+不会使用强制推送，网络操作失败时会有限重试；如果本地和远端历史已经分叉，
+会停止并提示手动处理。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\sync-github.ps1 -Message "docs: update README"

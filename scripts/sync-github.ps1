@@ -18,6 +18,9 @@ Skip pytest, Ruff, and mypy before creating the commit.
 .PARAMETER DryRun
 Show whether a commit and push would be needed without changing Git state.
 
+.PARAMETER RetryCount
+Number of attempts for network Git operations. Defaults to 3.
+
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File .\scripts\sync-github.ps1 -Message "docs: update README"
 #>
@@ -26,7 +29,10 @@ param(
     [string]$Message = "",
     [string]$Remote = "origin",
     [switch]$SkipChecks,
-    [switch]$DryRun
+    [switch]$DryRun,
+
+    [ValidateRange(1, 10)]
+    [int]$RetryCount = 3
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,6 +50,31 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) {
         throw "$FilePath $($Arguments -join ' ') failed with exit code $LASTEXITCODE"
     }
+}
+
+function Invoke-NetworkGit {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Attempts
+    )
+
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        & git @Arguments
+        if ($LASTEXITCODE -eq 0) {
+            return
+        }
+
+        if ($attempt -lt $Attempts) {
+            $delaySeconds = 2 * $attempt
+            Write-Warning "Network Git command failed. Retrying in $delaySeconds seconds ($attempt/$Attempts)..."
+            Start-Sleep -Seconds $delaySeconds
+        }
+    }
+
+    throw "git $($Arguments -join ' ') failed after $Attempts attempts."
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -112,7 +143,7 @@ else {
 }
 
 Write-Host "[3/5] Fetching '$Remote'..."
-Invoke-Checked "git" @("fetch", $Remote)
+Invoke-NetworkGit -Arguments @("fetch", $Remote) -Attempts $RetryCount
 
 $remoteTrackingRef = "refs/remotes/$Remote/$branch"
 & git show-ref --verify --quiet $remoteTrackingRef
@@ -144,7 +175,7 @@ else {
 }
 
 Write-Host "[5/5] Pushing '$branch' to '$Remote'..."
-Invoke-Checked "git" @("push", "-u", $Remote, $branch)
+Invoke-NetworkGit -Arguments @("push", "-u", $Remote, $branch) -Attempts $RetryCount
 
 $remoteUrl = (& git remote get-url $Remote | Out-String).Trim()
 Write-Host "Synchronization completed: $branch -> $RemoteUrl"
